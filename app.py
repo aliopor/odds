@@ -1,3 +1,4 @@
+import os
 import streamlit as st
 import pandas as pd
 import plotly.express as px
@@ -6,20 +7,19 @@ from datetime import timedelta
 # --- 1. CONFIGURATION (Match these to your data.csv column names) ---
 DATA_PATH = "data.csv.gz"
 COL_MARKET = "market"       # e.g., "Event A"
-COL_PARTY = "name"         # e.g., "Party 1"
+COL_PARTY = "name"          # e.g., "Party 1"
 COL_PRICE = "price"         # e.g., 125, 350
-COL_TIME = "tstamp"      # e.g., "2026-11-23 12:00:00"
+COL_TIME = "tstamp"         # e.g., "2026-11-23 12:00:00"
 ARCHIVE_DAYS_THRESHOLD = 7  # Markets older than this go to Archive
 TOP_N_PARTIES = 6
 
 st.set_page_config(page_title="Market Odds Tracker", layout="wide")
 
 # --- 2. LOAD & PROCESS DATA ---
-@st.cache_data
-def load_and_normalize_data(path):
+@st.cache_data(ttl=3600)
+def load_and_normalize_data(path: str, mtime: float):
     df = pd.read_csv(path)
 
-    # <-- Place the second snippet right here -->
     df[COL_TIME] = pd.to_datetime(df[COL_TIME], errors="coerce")
     df = df.dropna(subset=[COL_TIME, COL_PRICE]).copy()
     df[COL_MARKET] = df[COL_MARKET].fillna(df["marketId"].astype(str))
@@ -36,7 +36,8 @@ def load_and_normalize_data(path):
 
     return df
 
-df = load_and_normalize_data(DATA_PATH)
+file_mtime = os.path.getmtime(DATA_PATH)
+df = load_and_normalize_data(DATA_PATH, file_mtime)
 
 # --- 3. CLASSIFY ACTIVE VS. ARCHIVED MARKETS ---
 latest_global_time = df[COL_TIME].max()
@@ -48,6 +49,7 @@ archived_markets = sorted(market_last_seen[market_last_seen < cutoff_time].index
 
 # --- 4. UI & INTERACTIVE VISUALISATION ---
 st.title("Market Implied Probability Tracker")
+st.caption(f"Data last updated: {latest_global_time:%Y-%m-%d %H:%M UTC}")
 
 view_mode = st.radio(
     "Select Market Status:",
